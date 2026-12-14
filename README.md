@@ -34,4 +34,5 @@ then open http://localhost:8000.
 - `main.js` scene, shader, rat animation, camera, game logic
 - `audio.js` the synths
 - `scene.json` colours, instrument spots, floor map, lights
+- `meadow.json` the procedural meadow: grass and flower shapes plus where each copy sits (drawn with GPU instancing)
 - `scene.glb` the studio (exported from Blender, Z-up)

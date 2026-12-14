@@ -72,8 +72,12 @@ const shared = {
 const VERT = /* glsl */`
 varying vec3 vW; varying vec3 vN;
 void main(){
-  vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
-  vN = normalize(mat3(modelMatrix) * normal);
+  vec4 lp = vec4(position, 1.0); vec3 ln = normal;
+#ifdef USE_INSTANCING
+  lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;
+#endif
+  vec4 w = modelMatrix * lp; vW = w.xyz;
+  vN = normalize(mat3(modelMatrix) * ln);
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 // toon + world-space halftone (dominant-axis projection, dot radius from the light), like the HalftoneInk group
@@ -131,8 +135,12 @@ function toonMat(c, dot = 150, amt = 1, floor = 0) {
 const OL_VERT = /* glsl */`
 uniform float uT;
 void main(){
-  vec4 w = modelMatrix * vec4(position, 1.0);
-  w.xyz += normalize(mat3(modelMatrix) * normal) * uT;
+  vec4 lp = vec4(position, 1.0); vec3 ln = normal; float k = 1.0;
+#ifdef USE_INSTANCING
+  lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln; k = length(instanceMatrix[0].xyz);
+#endif
+  vec4 w = modelMatrix * lp;
+  w.xyz += normalize(mat3(modelMatrix) * ln) * uT * k;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const OL_FRAG = /* glsl */`uniform vec3 uInk;
@@ -200,6 +208,39 @@ for (const o of meshes) {
 }
 for (const s of solids) s.geometry.computeBoundsTree();
 root.updateMatrixWorld(true);
+
+// ------------------------------------------------------------------ meadow (GPU-instanced tufts + flowers from meadow.json)
+try {
+  const M = await getJSON('meadow.json');
+  const meadow = new THREE.Group(); meadow.name = 'Meadow';
+  const mm = n => { const m = MATS[n] || (MATS[n] = M.mats[n] ? toonMat(M.mats[n].c, M.mats[n].dot, M.mats[n].amt) : fallback);
+    if (m !== fallback) m.side = THREE.DoubleSide; return m; };
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+  for (const [name, pr] of Object.entries(M.protos)) {
+    const tr = M.inst[name]; if (!tr || !tr.length) continue;
+    const parts = Object.entries(pr.groups).filter(([mn]) => mn !== 'Ink');
+    const pos = new Float32Array(parts.reduce((a, [, v]) => a + v.length, 0));
+    const g = new THREE.BufferGeometry(); let off = 0; const mats = [];
+    parts.forEach(([mn, v], i) => { pos.set(v, off); g.addGroup(off / 3, v.length / 3, i); off += v.length; mats.push(mm(mn)); });
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const n = tr.length / 8;
+    const im = new THREE.InstancedMesh(g, mats, n);
+    for (let i = 0; i < n; i++) {
+      const b = i * 8;
+      _p.set(tr[b], tr[b + 1], tr[b + 2]); _q.setFromEuler(_e.set(tr[b + 3], tr[b + 4], tr[b + 5], 'XYZ'));
+      _s.set(tr[b + 6], tr[b + 6], tr[b + 7]); im.setMatrixAt(i, _m.compose(_p, _q, _s));
+    }
+    im.computeBoundingSphere(); im.raycast = () => {}; meadow.add(im);
+    if (pr.outline) {
+      const ol = new THREE.InstancedMesh(g, outlineMat(pr.outline), n);
+      ol.instanceMatrix = im.instanceMatrix; ol.boundingSphere = im.boundingSphere; ol.raycast = () => {}; meadow.add(ol);
+    }
+  }
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(M.ground, 3)); gg.computeVertexNormals();
+  const gm = mm('MeadowGround').clone(); gm.uniforms = { ...gm.uniforms, ...shared }; gm.side = THREE.DoubleSide; gm.polygonOffset = true; gm.polygonOffsetFactor = -1; gm.polygonOffsetUnits = -2;
+  const ground = new THREE.Mesh(gg, gm); ground.raycast = () => {}; meadow.add(ground);
+  scene.add(meadow);
+} catch (e) { console.warn('meadow not loaded', e); }
 
 // ------------------------------------------------------------------ the rat
 const rat = O('Rat');
