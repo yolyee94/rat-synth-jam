@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rat Synth Jam</title>
+<meta name="claude:search" content="A playable 3D web scene where a little rat in a lab coat and orange headphones runs between twenty synths, drums, a guitar and a vocal mic in a cluttered, flower-covered studio. You pick an instrument, play notes on the keyboard or on-screen pads, start a beat, turn knobs and switch to a night light show. Drawn in a comic halftone ink style with thick outlines on cream paper. A browser music toy and rhythm sandbox built with three.js.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--paper:#f3e9d2;--ink:#1d1716;--orange:#f2701f;--blue:#2462b8;--cream:#fffaf0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#efe2c4;color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.card{background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 var(--ink)}
+.dots{background-image:radial-gradient(rgba(29,23,22,.13) 1.2px,transparent 1.6px);background-size:7px 7px}
+
+/* intro */
+#intro{position:fixed;inset:auto auto 24px 24px;width:min(440px,calc(100% - 32px));padding:26px 26px 22px;z-index:5;transition:transform .5s,opacity .5s}
+#intro h1{font:400 clamp(36px,7vw,50px)/1.02 'Bowlby One',Rubik,sans-serif;margin:0 0 12px;letter-spacing:.5px}
+#intro h1 span{display:block;color:var(--orange);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill}
+#intro p{margin:0 0 18px;max-width:38ch}
+#prog{height:14px;border:2px solid var(--ink);border-radius:8px;background:var(--cream);overflow:hidden}
+#bar{height:100%;width:3%;background:var(--orange);transition:width .2s}
+#loadtxt{font-size:14px;margin:6px 0 16px;font-variant-numeric:tabular-nums}
+.big{display:flex;gap:10px;flex-wrap:wrap}
+.big button{flex:1 1 150px;min-height:52px;border:2.5px solid var(--ink);border-radius:12px;font-weight:700;font-size:17px;box-shadow:3px 3px 0 var(--ink);background:var(--cream);transition:transform .08s,box-shadow .08s}
+.big button:first-child{background:var(--orange)}
+.big button:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
+.big button:disabled{opacity:.45;cursor:wait}
+#intro small{display:block;margin-top:14px;font-size:13px;opacity:.75}
+body.playing #intro{transform:translateY(30px);opacity:0;pointer-events:none}
+
+/* hud */
+.hud{position:fixed;z-index:4;opacity:0;pointer-events:none;transition:opacity .4s}
+body.playing .hud{opacity:1;pointer-events:auto}
+body.bare .hud{opacity:0;pointer-events:none}
+#top{top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;pointer-events:none!important}
+#top>*{pointer-events:auto}
+#nowbox{padding:8px 14px 10px;display:grid;gap:4px;min-width:210px}
+#nowbox label{font-size:13px;display:flex;justify-content:space-between}
+#now{font-weight:700;font-size:18px;line-height:1.2}
+input[type=range]{width:100%;accent-color:var(--orange);height:24px}
+#btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#btns button{min-height:44px;padding:0 14px;border:2.5px solid var(--ink);border-radius:11px;background:var(--cream);font-weight:600;box-shadow:3px 3px 0 var(--ink)}
+#btns button.on{background:var(--orange)}
+#btns button kbd{font:500 12px Rubik;opacity:.6;margin-left:6px}
+#bottom{left:0;right:0;bottom:0;padding:0 14px 14px;display:grid;gap:10px;pointer-events:none!important}
+#bottom>*{pointer-events:auto}
+#strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 4px 8px;scrollbar-width:thin}
+#strip button{flex:none;scroll-snap-align:center;min-height:44px;padding:0 14px 0 8px;border:2.5px solid var(--ink);border-radius:22px;background:var(--cream);font-weight:500;white-space:nowrap;box-shadow:2px 2px 0 var(--ink);display:flex;align-items:center;gap:8px}
+#strip button b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:12px}
+#strip button b:empty{display:none}
+#strip button.on{background:var(--blue);color:#fff}
+#strip button.on b{background:#fff;color:var(--ink)}
+#pads{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;max-width:720px;margin:0 auto;width:100%;padding:8px}
+#pads button{height:46px;border:2px solid var(--ink);border-radius:9px;background:var(--cream);position:relative;font-weight:700;font-size:13px}
+#pads button:nth-child(-n+8){background:#ffe0c4}
+#pads button span{position:absolute;left:6px;top:3px;opacity:.6}
+#pads button.hit{animation:hit .35s ease-out}
+@keyframes hit{0%{background:var(--orange);transform:translateY(2px)}100%{}}
+#help{position:fixed;z-index:6;right:14px;top:76px;width:min(380px,calc(100% - 28px));padding:16px 18px;font-size:14px}
+#help h2{margin:0 0 8px;font:400 22px 'Bowlby One',sans-serif}
+#help dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:0}
+#help dt{font-weight:700;white-space:nowrap}#help dd{margin:0}
+#help[hidden]{display:none}
+@media (max-width:700px){
+  #intro{inset:auto 12px 12px 12px;width:auto;padding:20px}
+  #btns button kbd{display:none}
+  #nowbox{min-width:0;flex:1 1 100%}
+  #pads button{height:40px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<section id="intro" class="card dots">
+  <h1>Rat Synth <span>Jam</span></h1>
+  <p>A lab-coat rat with big orange headphones, twenty pieces of gear and a floor full of cables. Send him to an instrument and play.</p>
+  <div id="prog"><div id="bar"></div></div>
+  <div id="loadtxt">Loading the jam room</div>
+  <div class="big">
+    <button id="go" disabled>Play him yourself</button>
+    <button id="watch" disabled>Let him jam</button>
+  </div>
+  <small>Sound on. Keys Z to , and A to K play notes, 1 to = pick gear, P starts the beat, L turns the lights down.</small>
+</section>
+
+<div id="top" class="hud">
+  <div id="nowbox" class="card">
+    <div id="now">Instrument</div>
+    <label for="tone"><span>Tone knob</span><span>Q / E</span></label>
+    <input id="tone" type="range" min="0" max="100" value="60">
+  </div>
+  <div id="btns">
+    <button id="bBeat">Beat<kbd>P</kbd></button>
+    <button id="bAuto">Auto jam<kbd>Tab</kbd></button>
+    <button id="bNight">Night</button>
+    <button id="bFree">Look around<kbd>O</kbd></button>
+    <button id="bHelp">Keys<kbd>F1</kbd></button>
+    <button id="bHide" title="Hide the controls (Esc)">Hide</button>
+  </div>
+</div>
+
+<div id="help" class="card" hidden>
+  <h2>How to jam</h2>
+  <dl>
+    <dt>Z X C V B N M ,</dt><dd>low notes</dd>
+    <dt>A S D F G H J K</dt><dd>high notes</dd>
+    <dt>1 to 0, -, =</dt><dd>run to the first 12 instruments (the strip has all 20)</dd>
+    <dt>← → or / .</dt><dd>previous / next instrument</dd>
+    <dt>Q / E</dt><dd>turn the tone knob</dd>
+    <dt>Space</dt><dd>hop</dd>
+    <dt>P</dt><dd>drum beat on or off</dd>
+    <dt>Tab</dt><dd>auto jam: he picks the gear and plays</dd>
+    <dt>L</dt><dd>day / night light show</dd>
+    <dt>O</dt><dd>look around freely (drag, scroll)</dd>
+    <dt>Drag / wheel</dt><dd>swing and zoom the chase camera</dd>
+    <dt>Esc</dt><dd>hide or show the controls</dd>
+  </dl>
+</div>
+
+<div id="bottom" class="hud">
+  <div id="strip" aria-label="Instruments"></div>
+  <div id="pads" class="card" aria-label="Note pads"></div>
+</div>
+
+<script>
+document.body.classList.remove('ready');
+new MutationObserver(() => { if (document.body.classList.contains('ready')) for (const b of document.querySelectorAll('.big button')) b.disabled = false; })
+  .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+window.addEventListener('error', e => { const t = document.getElementById('loadtxt'); if (t) t.textContent = 'Something broke: ' + e.message; });
+window.addEventListener('unhandledrejection', e => { const t = document.getElementById('loadtxt'); if (t) t.textContent = 'Could not load: ' + (e.reason && e.reason.message || e.reason); });
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
